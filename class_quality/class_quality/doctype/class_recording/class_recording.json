@@ -1,0 +1,347 @@
+{
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "modified": "2026-12-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Class Quality",
+ "owner": "Administrator",
+ "name": "Class Recording",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "CQR-.#####",
+ "naming_rule": "Expression (old style)",
+ "title_field": "title",
+ "image_field": "",
+ "search_fields": "tutor,batch,predicted_rating",
+ "is_submittable": 0,
+ "allow_import": 1,
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 0
+  },
+  {
+   "fieldname": "tutor",
+   "fieldtype": "Data",
+   "label": "Tutor",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "batch",
+   "fieldtype": "Data",
+   "label": "Batch",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "level",
+   "fieldtype": "Select",
+   "label": "Level",
+   "options": "\nBeginner\nIntermediate\nAdvanced",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "class_date",
+   "fieldtype": "Date",
+   "label": "Class Date"
+  },
+  {
+   "fieldname": "column_break_top",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Draft\nQueued\nProcessing\nDone\nFailed",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "progress",
+   "fieldtype": "Percent",
+   "label": "Progress",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "predicted_rating",
+   "fieldtype": "Select",
+   "label": "AI Rating",
+   "options": "\nPoor\nAverage\nGood\nExcellent",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "no_copy": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "score",
+   "fieldtype": "Float",
+   "label": "AI Score (0-100)",
+   "read_only": 1,
+   "precision": "1",
+   "no_copy": 1
+  },
+  {
+   "fieldname": "confidence",
+   "fieldtype": "Percent",
+   "label": "Confidence",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "section_input",
+   "fieldtype": "Section Break",
+   "label": "Input"
+  },
+  {
+   "fieldname": "source_type",
+   "fieldtype": "Select",
+   "label": "Source Type",
+   "options": "Upload\nLink",
+   "default": "Upload",
+   "reqd": 1
+  },
+  {
+   "fieldname": "video",
+   "fieldtype": "Attach",
+   "label": "Recording (video/audio)",
+   "depends_on": "eval:doc.source_type=='Upload'"
+  },
+  {
+   "fieldname": "video_url",
+   "fieldtype": "Data",
+   "label": "Recording Link",
+   "options": "URL",
+   "depends_on": "eval:doc.source_type=='Link'",
+   "description": "Direct or Google Drive link. Must be readable by the server."
+  },
+  {
+   "fieldname": "column_break_input",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "transcript_file",
+   "fieldtype": "Attach",
+   "label": "Transcript (.vtt, optional)",
+   "description": "If omitted the transcript is generated with Whisper."
+  },
+  {
+   "fieldname": "language",
+   "fieldtype": "Data",
+   "label": "Language",
+   "description": "Auto-detected when empty."
+  },
+  {
+   "fieldname": "duration_min",
+   "fieldtype": "Float",
+   "label": "Duration (min)",
+   "read_only": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "section_reference",
+   "fieldtype": "Section Break",
+   "label": "Reference / Calibration",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "is_reference",
+   "fieldtype": "Check",
+   "label": "Labelled Reference Sample",
+   "in_standard_filter": 1,
+   "description": "Tick for the 10 human-labelled sample classes used for calibration."
+  },
+  {
+   "fieldname": "human_label",
+   "fieldtype": "Select",
+   "label": "Human Label",
+   "options": "\nPoor\nAverage\nGood\nExcellent",
+   "depends_on": "is_reference"
+  },
+  {
+   "fieldname": "human_notes",
+   "fieldtype": "Small Text",
+   "label": "Reviewer Notes",
+   "depends_on": "is_reference"
+  },
+  {
+   "fieldname": "column_break_ref",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "source_folder",
+   "fieldtype": "Data",
+   "label": "Source Folder",
+   "depends_on": "is_reference",
+   "description": "excellent / good / average / weak / quality issue / demo"
+  },
+  {
+   "fieldname": "label_match",
+   "fieldtype": "Select",
+   "label": "Match vs Human Label",
+   "options": "\nExact\nOff by 1\nOff by 2+",
+   "read_only": 1,
+   "depends_on": "is_reference"
+  },
+  {
+   "fieldname": "section_result",
+   "fieldtype": "Section Break",
+   "label": "Assessment"
+  },
+  {
+   "fieldname": "summary",
+   "fieldtype": "Text Editor",
+   "label": "Summary"
+  },
+  {
+   "fieldname": "issue_tags",
+   "fieldtype": "Small Text",
+   "label": "Issue Tags",
+   "description": "Comma separated e.g. No background, Face not visible, Camera off"
+  },
+  {
+   "fieldname": "improvement_tips",
+   "fieldtype": "Text Editor",
+   "label": "Improvement Tips"
+  },
+  {
+   "fieldname": "assessment",
+   "fieldtype": "Table",
+   "label": "Dimension Scores",
+   "options": "Class Assessment Item"
+  },
+  {
+   "fieldname": "section_tech",
+   "fieldtype": "Section Break",
+   "label": "Technical",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "error_message",
+   "fieldtype": "Small Text",
+   "label": "Error Message",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "processed_on",
+   "fieldtype": "Datetime",
+   "label": "Processed On",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "processing_seconds",
+   "fieldtype": "Int",
+   "label": "Processing Seconds",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "rubric_version",
+   "fieldtype": "Data",
+   "label": "Rubric Version",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_tech",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "features_json",
+   "fieldtype": "Code",
+   "label": "Extracted Features (JSON)",
+   "options": "JSON",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "section_transcript",
+   "fieldtype": "Section Break",
+   "label": "Transcript",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "transcript",
+   "fieldtype": "Long Text",
+   "label": "Transcript",
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1,
+   "import": 1
+  },
+  {
+   "role": "Class Reviewer",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "share": 1
+  }
+ ],
+ "field_order": [
+  "title",
+  "tutor",
+  "batch",
+  "level",
+  "class_date",
+  "column_break_top",
+  "status",
+  "progress",
+  "predicted_rating",
+  "score",
+  "confidence",
+  "section_input",
+  "source_type",
+  "video",
+  "video_url",
+  "column_break_input",
+  "transcript_file",
+  "language",
+  "duration_min",
+  "section_reference",
+  "is_reference",
+  "human_label",
+  "human_notes",
+  "column_break_ref",
+  "source_folder",
+  "label_match",
+  "section_result",
+  "summary",
+  "issue_tags",
+  "improvement_tips",
+  "assessment",
+  "section_tech",
+  "error_message",
+  "processed_on",
+  "processing_seconds",
+  "rubric_version",
+  "column_break_tech",
+  "features_json",
+  "section_transcript",
+  "transcript"
+ ]
+}

@@ -1,0 +1,73 @@
+{
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "modified": "2026-12-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Class Quality",
+ "owner": "Administrator",
+ "name": "Class Assessment Item",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "istable": 1,
+ "editable_grid": 1,
+ "fields": [
+  {
+   "fieldname": "dimension",
+   "fieldtype": "Link",
+   "label": "Dimension",
+   "options": "Class Rubric Dimension",
+   "in_list_view": 1,
+   "reqd": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "score",
+   "fieldtype": "Float",
+   "label": "Score (0-5)",
+   "in_list_view": 1,
+   "reqd": 1,
+   "columns": 1,
+   "precision": "1"
+  },
+  {
+   "fieldname": "verdict",
+   "fieldtype": "Select",
+   "label": "Verdict",
+   "options": "\nStrength\nOK\nWeakness",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "evidence",
+   "fieldtype": "Small Text",
+   "label": "Evidence (quote / observation)",
+   "in_list_view": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "timestamp",
+   "fieldtype": "Data",
+   "label": "Timestamp (hh:mm:ss)",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "channel",
+   "fieldtype": "Data",
+   "label": "Channel",
+   "fetch_from": "dimension.channel",
+   "read_only": 1
+  }
+ ],
+ "permissions": [],
+ "field_order": [
+  "dimension",
+  "score",
+  "verdict",
+  "evidence",
+  "timestamp",
+  "channel"
+ ]
+}

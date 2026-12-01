@@ -1,0 +1,193 @@
+{
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "modified": "2026-12-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Class Quality",
+ "owner": "Administrator",
+ "name": "Class Quality Settings",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "issingle": 1,
+ "fields": [
+  {
+   "fieldname": "section_privacy",
+   "fieldtype": "Section Break",
+   "label": "Privacy"
+  },
+  {
+   "fieldname": "allow_external_ai",
+   "fieldtype": "Check",
+   "label": "Allow sending data to external AI services",
+   "default": "0",
+   "description": "Recordings contain identifiable children. Keep OFF unless the organiser has permitted the provider. When OFF only local models (Whisper/OpenCV) may run and only text features may be sent to the LLM."
+  },
+  {
+   "fieldname": "allow_frames_external",
+   "fieldtype": "Check",
+   "label": "Allow sending video frames to the LLM provider",
+   "default": "0",
+   "depends_on": "allow_external_ai"
+  },
+  {
+   "fieldname": "section_llm",
+   "fieldtype": "Section Break",
+   "label": "LLM"
+  },
+  {
+   "fieldname": "llm_provider",
+   "fieldtype": "Select",
+   "label": "LLM Provider",
+   "options": "\nOpenAI\nAnthropic\nGoogle Gemini\nLocal (Ollama / OpenAI-compatible)",
+   "default": ""
+  },
+  {
+   "fieldname": "llm_model",
+   "fieldtype": "Data",
+   "label": "LLM Model"
+  },
+  {
+   "fieldname": "llm_base_url",
+   "fieldtype": "Data",
+   "label": "Base URL (local / compatible endpoint)"
+  },
+  {
+   "fieldname": "api_key",
+   "fieldtype": "Password",
+   "label": "API Key"
+  },
+  {
+   "fieldname": "llm_temperature",
+   "fieldtype": "Float",
+   "label": "Llm Temperature",
+   "default": "0",
+   "precision": "2"
+  },
+  {
+   "fieldname": "section_media",
+   "fieldtype": "Section Break",
+   "label": "Media Processing"
+  },
+  {
+   "fieldname": "whisper_model",
+   "fieldtype": "Select",
+   "label": "Whisper Model",
+   "options": "tiny\nbase\nsmall\nmedium\nlarge-v3",
+   "default": "small"
+  },
+  {
+   "fieldname": "whisper_compute_type",
+   "fieldtype": "Select",
+   "label": "Whisper Compute Type",
+   "options": "int8\nint8_float16\nfloat16\nfloat32",
+   "default": "int8"
+  },
+  {
+   "fieldname": "column_break_m",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "frame_interval_sec",
+   "fieldtype": "Int",
+   "label": "Frame Sample Interval (sec)",
+   "default": "30"
+  },
+  {
+   "fieldname": "max_upload_mb",
+   "fieldtype": "Int",
+   "label": "Max Upload (MB)",
+   "default": "2048"
+  },
+  {
+   "fieldname": "long_silence_sec",
+   "fieldtype": "Int",
+   "label": "Long Silence Threshold (sec)",
+   "default": "10"
+  },
+  {
+   "fieldname": "section_scoring",
+   "fieldtype": "Section Break",
+   "label": "Rating Thresholds (score 0-100)"
+  },
+  {
+   "fieldname": "rubric_version",
+   "fieldtype": "Data",
+   "label": "Rubric Version",
+   "default": "v1"
+  },
+  {
+   "fieldname": "poor_below",
+   "fieldtype": "Float",
+   "label": "Poor if score below",
+   "default": "55"
+  },
+  {
+   "fieldname": "average_below",
+   "fieldtype": "Float",
+   "label": "Average if score below",
+   "default": "72"
+  },
+  {
+   "fieldname": "column_break_s",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "good_below",
+   "fieldtype": "Float",
+   "label": "Good if score below",
+   "default": "80",
+   "description": "Score at or above this is Excellent."
+  },
+  {
+   "fieldname": "visual_cap_enabled",
+   "fieldtype": "Check",
+   "label": "Cap rating at Poor on severe visual quality issues (camera/face/background)",
+   "default": "1"
+  },
+  {
+   "fieldname": "min_face_visible_pct",
+   "fieldtype": "Percent",
+   "label": "Min % of sampled frames with a visible face",
+   "default": "80"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "share": 1
+  }
+ ],
+ "field_order": [
+  "section_privacy",
+  "allow_external_ai",
+  "allow_frames_external",
+  "section_llm",
+  "llm_provider",
+  "llm_model",
+  "llm_base_url",
+  "api_key",
+  "llm_temperature",
+  "section_media",
+  "whisper_model",
+  "whisper_compute_type",
+  "column_break_m",
+  "frame_interval_sec",
+  "max_upload_mb",
+  "long_silence_sec",
+  "section_scoring",
+  "rubric_version",
+  "poor_below",
+  "average_below",
+  "column_break_s",
+  "good_below",
+  "visual_cap_enabled",
+  "min_face_visible_pct"
+ ]
+}

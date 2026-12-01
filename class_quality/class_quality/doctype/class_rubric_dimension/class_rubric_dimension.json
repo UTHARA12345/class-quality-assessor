@@ -1,0 +1,113 @@
+{
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "modified": "2026-12-01 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Class Quality",
+ "owner": "Administrator",
+ "name": "Class Rubric Dimension",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1,
+ "autoname": "field:dimension",
+ "naming_rule": "By fieldname",
+ "allow_rename": 1,
+ "quick_entry": 1,
+ "show_title_field_in_link": 0,
+ "fields": [
+  {
+   "fieldname": "dimension",
+   "fieldtype": "Data",
+   "label": "Dimension",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "column_break_a",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "channel",
+   "fieldtype": "Select",
+   "label": "Evidence Channel",
+   "options": "Transcript\nAudio\nVideo\nTranscript + Audio",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "weight",
+   "fieldtype": "Float",
+   "label": "Weight",
+   "reqd": 1,
+   "default": "10",
+   "in_list_view": 1,
+   "description": "Relative weight. Final score = sum(weight * score/5) normalised to 0-100."
+  },
+  {
+   "fieldname": "section_anchors",
+   "fieldtype": "Section Break",
+   "label": "Scoring Guide"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "What is assessed",
+   "reqd": 1
+  },
+  {
+   "fieldname": "anchor_low",
+   "fieldtype": "Small Text",
+   "label": "Score 0-1 looks like"
+  },
+  {
+   "fieldname": "anchor_mid",
+   "fieldtype": "Small Text",
+   "label": "Score 3 looks like"
+  },
+  {
+   "fieldname": "anchor_high",
+   "fieldtype": "Small Text",
+   "label": "Score 5 looks like"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "export": 1,
+   "report": 1,
+   "share": 1
+  },
+  {
+   "role": "Class Reviewer",
+   "read": 1,
+   "report": 1
+  }
+ ],
+ "search_fields": "channel",
+ "title_field": "dimension",
+ "field_order": [
+  "dimension",
+  "enabled",
+  "column_break_a",
+  "channel",
+  "weight",
+  "section_anchors",
+  "description",
+  "anchor_low",
+  "anchor_mid",
+  "anchor_high"
+ ]
+}
