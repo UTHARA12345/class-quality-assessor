@@ -3,6 +3,21 @@
 Rates an online class recording as **Poor / Average / Good / Excellent** and explains the rating with timestamped
 evidence. Built on the Frappe Framework (v15) for the Humaniti AI challenge. ERPNext is not required.
 
+## Two front ends, one engine
+
+- **Streamlit app** (`streamlit_app.py`): the hosted prototype. Upload or public link, optional `.vtt`, no database, no login. Results live only in the browser session; media is processed in a temp directory and deleted.
+- **Frappe app** (`class_quality/`): the business-app version with DocTypes, roles, permissions, queued jobs, an ERP-facing API and a per-recording dashboard.
+- Both call the same framework-free function, `class_quality/pipeline/engine.py::assess_media`, so a recording gets the same rating in either.
+
+Run the Streamlit app locally:
+
+```bash
+pip install -r requirements.txt && streamlit run streamlit_app.py
+```
+
+Optional access gate: set `APP_ACCESS_CODE` in `.streamlit/secrets.toml` (git-ignored) or in the Streamlit Cloud app secrets.
+Limits: 500 MB per upload or link; one assessment at a time; the first run downloads the Whisper `small` model.
+
 ## How it works
 
 1. **Input**: upload a recording or give a link (Google Drive share links work). An optional `.vtt` transcript skips speech-to-text.
