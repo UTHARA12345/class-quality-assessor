@@ -3,6 +3,16 @@
 Rates an online class recording as **Poor / Average / Good / Excellent** and explains the rating with timestamped
 evidence. Built on the Frappe Framework (v15) for the Humaniti AI challenge. ERPNext is not required.
 
+## Live Hosted App
+
+- **URL:** https://uthara12345-class-quality-assessor-streamlit-app-1umllr.streamlit.app
+- **How to test:**
+  1. Open the link and confirm permission to process the recording on the host.
+  2. Choose **Upload recording** (`.mp4`/`.mkv`/`.webm`/`.mov`/audio, up to 500 MB) or **Public recording link** (direct media URL or publicly shared Google Drive link).
+  3. Optionally attach a speaker-labelled `.vtt` transcript (skips Whisper speech-to-text and enables per-student breakdown) and tutor/language hints.
+  4. Click **Assess recording** to view the **Poor / Average / Good / Excellent** rating, weighted score, heuristic confidence, 10 dimension scores with timestamped evidence, **Class Insights**, **Action Plan & Checklist**, and JSON/transcript downloads.
+- **Runtime & privacy on the hosted app:** Runs on Streamlit Community Cloud (CPU/int8, local `faster-whisper` small + YuNet face detection, no external LLM API). Temporary media files are deleted after processing; results stay only in your browser session (no database). Free-tier apps sleep after inactivity and wake on visit; only one assessment runs at a time, and long videos without a `.vtt` take several minutes on shared CPU.
+
 ## Two front ends, one engine
 
 - **Streamlit app** (`streamlit_app.py`): the hosted prototype. Upload or public link, optional `.vtt`, no database, no login. Results live only in the browser session; media is processed in a temp directory and deleted.
