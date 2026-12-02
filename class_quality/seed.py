@@ -1,50 +1,34 @@
-"""Load the labelled reference classes from a LOCAL folder (never committed to git).
+"""Load labelled reference classes from a LOCAL folder (never committed to git).
 
 Usage:
-    bench --site classqa.localhost execute class_quality.seed.load --kwargs '{"folder": "/home/me/classqa-data"}'
+    bench --site classqa.localhost execute class_quality.seed.load --kwargs '{"folder": "/path/to/local-data"}'
 
-Expected folder layout: <folder>/<excellent|good|average|weak|quality_issue|demo>/<files>.mp4 and .vtt
-Labels come from the reviewer feedback sheet (feedbacks.pdf). "Weak" and "Known quality issues" both map to Poor.
+Expected folder layout:
+    <folder>/references.json  — local list of objects with keys:
+        folder, code, tutor, batch, level, date, label, notes
+    <folder>/<subfolder>/<files>.mp4 and optional .vtt
+
+No real recording metadata, names, or media files are stored in this repository.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 
 import frappe
 
-# (folder, match on video file name, tutor, batch, level, date, human label, reviewer notes)
-REFERENCES = [
-	("excellent", "B472", "Mayuri Savalkar", "B472", "Intermediate", "2026-08-24", "Excellent",
-	 "Good rapport building, considers everyone in the class, asks questions individually, homework given."),
-	("excellent", "B491", "Ayswarya Joseph", "B491", "Beginner", "2026-06-29", "Excellent",
-	 "Good one-to-one interaction, background was there, asked questions by calling individually, "
-	 "plays topic related videos and shares homework."),
-	("good", "B435", "Aleena Ann Biby", "B435", "Intermediate", "2026-07-25", "Good",
-	 "Good introduction, considers everyone in class, asks questions individually with everyone, should give homework."),
-	("good", "B552", "Bleson Bastin", "B552", "Beginner", "2026-09-02", "Good",
-	 "Good intro and introduction, fixed 8x8 background, homework given, needs more pleasant interaction."),
-	("average", "B435", "Sumit Ranjan", "B435", "Intermediate", "2026-08-28", "Average",
-	 "Background was there, one-to-one consideration, asks questions individually, needs more energetic and "
-	 "pleasant communication, should give homework, should sit where there is light."),
-	("average", "B516", "Reshma P M", "B516", "Beginner", "2026-09-03", "Average",
-	 "Kept 8x8 background, considers each child in the beginning and during puzzles, homework given, "
-	 "some clarity issues with the background."),
-	("weak", "B482", "TSP Abhishek", "B482", "Intermediate", "2026-09-02", "Poor",
-	 "Kept background, asks questions individually, goes directly to revision without rapport building, "
-	 "no time for new joiners to introduce themselves, tutor camera sometimes turned off."),
-	("weak", "B558", "Pranav Kumar", "B558", "Beginner", "2026-09-05", "Poor",
-	 "Kept background, needs a better intro and conclusion, no time for new joiners to introduce themselves, "
-	 "needs more energetic and pleasant interaction."),
-	("quality_issue", "B392", "Pavan Babu", "B392", "Beginner", "2026-09-02", "Poor",
-	 "Known quality issue: interaction was there but no background, needs happier interaction with kids, "
-	 "informed about quality issues several times."),
-	("quality_issue", "B441", "Yasar Abdullah", "B441", "Beginner", "2026-08-26", "Poor",
-	 "Known quality issue: kept background but face cannot be seen, entered class without rapport building, "
-	 "needs happier communication."),
-]
 
+def _load_references(folder: str) -> list[dict]:
+	manifest = os.path.join(folder, "references.json")
+	if not os.path.exists(manifest):
+		raise FileNotFoundError(
+			f"Expected local reference manifest at {manifest}. "
+			"Keep sample labels and media outside git."
+		)
+	with open(manifest, encoding="utf-8") as f:
+		return json.load(f)
 
 def _find(folder_path: str, code: str, ext: str) -> str | None:
 	for f in sorted(os.listdir(folder_path)):
@@ -77,11 +61,19 @@ def _attach(doc_name: str, field: str, src: str, dest_name: str) -> str:
 
 
 def load(folder: str, include_demo: int = 1):
-	"""Create Class Recording records (is_reference=1) for the 10 labelled samples. Idempotent."""
+	"""Create Class Recording records (is_reference=1) from a local references.json manifest. Idempotent."""
 	folder = os.path.expanduser(folder)
 	created = []
-	for fol, code, tutor, batch, level, date, label, notes in REFERENCES:
-		title = f"{code} {level} - {tutor} ({date})"
+	for ref in _load_references(folder):
+		fol = ref["folder"]
+		code = ref["code"]
+		tutor = ref.get("tutor") or ""
+		batch = ref.get("batch") or ""
+		level = ref.get("level") or ""
+		date = ref.get("date") or ""
+		label = ref["label"]
+		notes = ref.get("notes") or ""
+		title = f"{code} {level} - {tutor} ({date})".strip()
 		if frappe.db.exists("Class Recording", {"title": title}):
 			continue
 		fpath = os.path.join(folder, fol)

@@ -283,8 +283,14 @@ def _frame_db(audio: np.ndarray, sr: int, win_ms: int = 20) -> np.ndarray:
 	if usable == 0:
 		return np.array([-90.0])
 	frames = audio[:usable].reshape(-1, n)
-	rms = np.sqrt(np.mean(frames * frames, axis=1) + 1e-12)
-	return 20 * np.log10(rms)
+	# Compute RMS in chunks to avoid allocating a full float32 copy of long audio tracks.
+	out = np.empty(len(frames), dtype=np.float32)
+	step = 10000
+	for i in range(0, len(frames), step):
+		chunk = frames[i : i + step]
+		rms = np.sqrt(np.mean(chunk * chunk, axis=1) + 1e-12)
+		out[i : i + len(chunk)] = 20.0 * np.log10(rms)
+	return out
 
 
 def _pitch_semitone_std(audio: np.ndarray, sr: int, voiced_idx: np.ndarray, win_ms: int = 20) -> float:

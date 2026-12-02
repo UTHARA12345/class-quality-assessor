@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import hmac
 import json
 import shutil
@@ -171,9 +172,9 @@ def main():
     require_access()
 
     st.info(
-        "Processing can take several minutes or longer on shared hosting, especially for long recordings. "
-        "The first transcription downloads the Whisper small model; inference uses CPU/int8. "
-        "Supplying a VTT transcript skips speech recognition. Only one assessment can run at a time."
+        "Processing can take several minutes on free shared hosting, especially for long recordings. "
+        "Supplying a VTT transcript skips speech recognition and finishes in under a minute. "
+        "Only one assessment can run at a time."
     )
     with st.expander("Privacy, permissions and limitations", expanded=True):
         st.write(
@@ -220,8 +221,18 @@ def main():
                           help="Use the tutor's label exactly as it appears in a speaker-labelled VTT.").strip()
     language = st.text_input("Speech language code (optional)", placeholder="e.g. en, hi, ta; blank for automatic",
                              key="cq_language").strip().lower()
-    st.caption("The supplied VTT is used instead of Whisper. Language affects speech recognition only.")
-
+    whisper_choice = st.selectbox(
+        "Speech recognition model (used only when no VTT is supplied)",
+        options=["base", "tiny", "small"],
+        index=0,
+        format_func=lambda m: {
+            "base": "base — recommended for cloud hosting (low RAM, faster)",
+            "tiny": "tiny — fastest, lowest memory (for long recordings)",
+            "small": "small — highest accuracy (high memory; may crash on 1 GB cloud hosts)",
+        }[m],
+        key="cq_whisper_model",
+    )
+    st.caption("The supplied VTT is used instead of Whisper. Language and model affect speech recognition only.")
     if st.button("Assess recording", type="primary"):
         if (source == "Upload recording" and upload is None) or (source != "Upload recording" and not url):
             st.error("Choose a recording or enter a public media link first.")
@@ -254,9 +265,12 @@ def main():
                         def update(percent, message):
                             progress.progress(min(100, max(0, int(percent))), text=message)
 
+                        run_settings = DEFAULT_SETTINGS.copy()
+                        run_settings["whisper_model"] = whisper_choice
+                        run_settings["cache_whisper_model"] = False
                         result = assess_media(
                             media_path,
-                            settings=DEFAULT_SETTINGS.copy(),
+                            settings=run_settings,
                             rubric=[dimension.copy() for dimension in DEFAULT_RUBRIC],
                             vtt_path=vtt_path,
                             tutor=tutor or None,
@@ -282,6 +296,7 @@ def main():
                         )
                     progress.empty()
                 finally:
+                    gc.collect()
                     lock.release()
 
     if "cq_result" in st.session_state:

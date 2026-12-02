@@ -7,6 +7,7 @@ No database, no web framework: everything the caller must supply is a plain argu
 
 from __future__ import annotations
 
+import gc
 import time
 from typing import Callable
 
@@ -78,9 +79,14 @@ def assess_media(
 			model_size=model,
 			compute_type=settings.get("whisper_compute_type") or "int8",
 			language=language,
+			cache_model=bool(settings.get("cache_whisper_model", True)),
 		)
 		if not utterances:
 			raise ValueError("No speech could be transcribed from the recording.")
+
+	# Release decoded audio buffer (can exceed 200 MB on long recordings) before video decoding.
+	audio = None
+	gc.collect()
 
 	tf = F.transcript_features(utterances, tutor_hint=tutor, duration_sec=duration_sec)
 	transcript_text = T.format_transcript(utterances)
@@ -88,13 +94,13 @@ def assess_media(
 	vf = None
 	if meta["has_video"]:
 		say(68, "Sampling video frames and checking face/background...")
-		frames = M.sample_video_frames(
+		frames = M.iter_video_frames(
 			media_path,
 			interval_sec=int(settings.get("frame_interval_sec") or 30),
 			max_frames=int(settings.get("max_frames") or 120),
 		)
 		vf = V.video_features(frames)
-
+		gc.collect()
 	say(82, "Scoring rubric dimensions...")
 	items = R.score_dimensions(rubric, tf, af, vf)
 	llm_used = False

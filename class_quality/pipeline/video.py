@@ -143,27 +143,10 @@ def _detect_faces_with_pip(img: np.ndarray, detector) -> list[dict]:
 	return found
 
 
-def video_features(frames: list[tuple[float, np.ndarray]]) -> dict:
+def video_features(frames) -> dict:
 	"""Compute face visibility, lighting, camera-off and 8x8 background statistics across sampled frames."""
-	if not frames:
-		return {
-			"frames_sampled": 0,
-			"has_video": False,
-			"face_visible_pct": 0.0,
-			"face_on_camera_pct": 0.0,
-			"camera_off_pct": 0.0,
-			"screen_share_pct": 0.0,
-			"bg_8x8_pct": 0.0,
-			"avg_face_luma": 0.0,
-			"evidence": {},
-		}
-
-	sample_img = frames[0][1]
-	det_img, _ = _resize_for_detect(sample_img, 960)
-	detector = _make_detector(det_img.shape[1], det_img.shape[0])
-
-	n = len(frames)
-	fh, fw = sample_img.shape[:2]
+	detector = None
+	n = 0
 	face_frames = 0
 	cam_off_frames = 0
 	share_frames = 0
@@ -179,6 +162,10 @@ def video_features(frames: list[tuple[float, np.ndarray]]) -> dict:
 	low_light_ts = []
 
 	for ts, img in frames:
+		if detector is None:
+			det_img, _ = _resize_for_detect(img, 960)
+			detector = _make_detector(det_img.shape[1], det_img.shape[0])
+		n += 1
 		ts_str = format_ts(ts)
 		cam_off = _is_camera_off(img)
 		share = False if cam_off else _is_screen_share(img)
@@ -224,6 +211,19 @@ def video_features(frames: list[tuple[float, np.ndarray]]) -> dict:
 				bg_miss_ts.append(ts_str)
 		elif not share and len(no_face_ts) < 6:
 			no_face_ts.append(ts_str)
+
+	if n == 0:
+		return {
+			"frames_sampled": 0,
+			"has_video": False,
+			"face_visible_pct": 0.0,
+			"face_on_camera_pct": 0.0,
+			"camera_off_pct": 0.0,
+			"screen_share_pct": 0.0,
+			"bg_8x8_pct": 0.0,
+			"avg_face_luma": 0.0,
+			"evidence": {},
+		}
 
 	face_visible_pct = round(face_frames / float(n) * 100.0, 1)
 	cam_frames = max(1, non_share_frames)

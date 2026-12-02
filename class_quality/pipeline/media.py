@@ -189,31 +189,31 @@ def extract_mono_audio(path: str, sample_rate: int = 16000) -> tuple[np.ndarray,
 		if not container.streams.audio:
 			raise ValueError("Recording has no audio track.")
 		resampler = av.audio.resampler.AudioResampler(format="fltp", layout="mono", rate=sample_rate)
-		chunks: list[np.ndarray] = []
+		buf = bytearray()
 		for frame in container.decode(audio=0):
 			for out_frame in resampler.resample(frame):
 				arr = out_frame.to_ndarray()
 				if arr.ndim == 2:
 					arr = arr[0]
-				chunks.append(arr.astype(np.float32, copy=False))
+				buf.extend(np.ascontiguousarray(arr, dtype=np.float32).tobytes())
 		for out_frame in resampler.resample(None):
 			arr = out_frame.to_ndarray()
 			if arr.ndim == 2:
 				arr = arr[0]
-			chunks.append(arr.astype(np.float32, copy=False))
+			buf.extend(np.ascontiguousarray(arr, dtype=np.float32).tobytes())
 	finally:
 		container.close()
 
-	if not chunks:
+	if not buf:
 		raise ValueError("Audio track decoded zero samples.")
-	return np.concatenate(chunks), sample_rate
+	return np.frombuffer(buf, dtype=np.float32), sample_rate
 
 
-def sample_video_frames(path: str, interval_sec: int = 30, max_frames: int = 120) -> list[tuple[float, np.ndarray]]:
-	"""Seek-sample BGR frames every interval_sec seconds (capped at max_frames)."""
+def iter_video_frames(path: str, interval_sec: int = 30, max_frames: int = 120):
+	"""Yield seek-sampled BGR frames one at a time (keeps memory bounded to a single frame)."""
 	meta = probe_media(path)
 	if not meta["has_video"]:
-		return []
+		return
 
 	duration = meta["duration_sec"]
 	interval = max(1, int(interval_sec))
@@ -231,7 +231,6 @@ def sample_video_frames(path: str, interval_sec: int = 30, max_frames: int = 120
 		if not timestamps:
 			timestamps = [0.0]
 
-	frames: list[tuple[float, np.ndarray]] = []
 	container = av.open(path)
 	try:
 		vstream = container.streams.video[0]
@@ -242,13 +241,17 @@ def sample_video_frames(path: str, interval_sec: int = 30, max_frames: int = 120
 				for frame in container.decode(video=0):
 					img = frame.to_ndarray(format="bgr24")
 					actual_ts = float(frame.pts * frame.time_base) if frame.pts is not None else ts
-					frames.append((max(0.0, actual_ts), img))
+					yield (max(0.0, actual_ts), img)
 					break
 			except Exception:
 				continue
 	finally:
 		container.close()
-	return frames
+
+
+def sample_video_frames(path: str, interval_sec: int = 30, max_frames: int = 120) -> list[tuple[float, np.ndarray]]:
+	"""Seek-sample BGR frames every interval_sec seconds (capped at max_frames)."""
+	return list(iter_video_frames(path, interval_sec=interval_sec, max_frames=max_frames))
 
 
 def create_temp_dir() -> tempfile.TemporaryDirectory:

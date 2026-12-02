@@ -100,12 +100,18 @@ def transcribe_audio(
 	model_size: str = "small",
 	compute_type: str = "int8",
 	language: str | None = None,
+	cache_model: bool = True,
 ) -> tuple[list[Utterance], str, float]:
 	"""Transcribe float32 16 kHz mono audio locally with faster-whisper.
 
 	Returns (utterances, detected_language, avg_confidence).
 	"""
-	model = _get_whisper_model(model_size or "small", compute_type or "int8")
+	if cache_model:
+		model = _get_whisper_model(model_size or "small", compute_type or "int8")
+	else:
+		from faster_whisper import WhisperModel
+
+		model = WhisperModel(model_size or "small", device="cpu", compute_type=compute_type or "int8")
 	lang_arg = (language or "").strip() or None
 	segments, info = model.transcribe(
 		audio,
@@ -114,7 +120,6 @@ def transcribe_audio(
 		vad_parameters={"min_silence_duration_ms": 600},
 		beam_size=1,
 	)
-
 	utterances: list[Utterance] = []
 	probs: list[float] = []
 	for seg in segments:
