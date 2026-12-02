@@ -278,3 +278,47 @@ class TestLLMPrivacyGate(unittest.TestCase):
 		with mock.patch.object(L, "_call_openai_compat", return_value="sorry, no json"):
 			with self.assertRaises(ValueError):
 				L.refine_with_llm(s, [], [_item("a", 3)], {}, None, None, "x", [])
+
+
+class TestInsights(unittest.TestCase):
+	def _build(self, vtt=VTT, duration=3730, benchmarks=None):
+		from class_quality.pipeline import insights as I
+
+		utts = T.parse_vtt(vtt)
+		tf = F.transcript_features(utts, "Ann", duration)
+		return I.build_insights(utts, tf, None, None, [], 70.0, "Good", duration, benchmarks), tf
+
+	def test_students_are_classified_and_html_is_escaped(self):
+		lines = ["WEBVTT", ""]
+		n = 1
+		for i in range(20):
+			lines += [str(n), f"00:00:{i:02d}.000 --> 00:00:{i:02d}.500", "Ann: Ravi, what next <b>?", ""]
+			n += 1
+			lines += [str(n), f"00:01:{i:02d}.000 --> 00:01:{i:02d}.500", "Ravi: I think e4", ""]
+			n += 1
+		lines += [str(n), "00:02:00.000 --> 00:02:01.000", "Meera: hi", "", str(n + 1), "00:02:05.000 --> 00:02:06.000", "Meera: ok", ""]
+		(html, data), _ = self._build("\n".join(lines), duration=200)
+		by = {s["student"]: s for s in data["students"]}
+		self.assertEqual(by["Ravi"]["status"], "Active")
+		self.assertEqual(by["Meera"]["status"], "Quiet")
+		self.assertGreaterEqual(by["Ravi"]["named_by_tutor"], 20)
+		self.assertNotIn("<b>?", html)
+
+	def test_benchmark_gap_is_reported_both_ways(self):
+		(_, below), _ = self._build(benchmarks={"excellent_avg_score": 85.0})
+		(_, above), _ = self._build(benchmarks={"excellent_avg_score": 60.0})
+		self.assertIn("below the Excellent", below["takeaways"][0])
+		self.assertIn("exceeds", above["takeaways"][0])
+
+	def test_timeline_flags_dead_air_and_key_moments_are_chronological(self):
+		(_, data), _ = self._build()
+		self.assertTrue(any(b["note"].startswith("Dead air") for b in data["pacing_timeline"]))
+		secs = [m["sec"] for m in data["key_moments"]]
+		self.assertEqual(secs, sorted(secs))
+
+	def test_empty_transcript_yields_no_sections(self):
+		from class_quality.pipeline import insights as I
+
+		html, data = I.build_insights([], {"empty": True}, None, None, [], 0.0, "Poor", 0.0, None)
+		self.assertEqual(data["students"], [])
+		self.assertEqual(data["pacing_timeline"], [])

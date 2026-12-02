@@ -216,6 +216,11 @@
    "label": "Improvement Tips"
   },
   {
+   "fieldname": "insights",
+   "fieldtype": "Text Editor",
+   "label": "Class Insights"
+  },
+  {
    "fieldname": "assessment",
    "fieldtype": "Table",
    "label": "Dimension Scores",
@@ -333,6 +338,7 @@
   "summary",
   "issue_tags",
   "improvement_tips",
+  "insights",
   "assessment",
   "section_tech",
   "error_message",

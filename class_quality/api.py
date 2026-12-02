@@ -86,6 +86,7 @@ def get_assessment(name: str):
 		"issue_tags": [t.strip() for t in (doc.issue_tags or "").split(",") if t.strip()],
 		"error_message": doc.error_message,
 		"processed_on": str(doc.processed_on) if doc.processed_on else None,
+		"insights": frappe.parse_json(doc.features_json or "{}").get("insights"),
 		"dimensions": [
 			{
 				"dimension": r.dimension,

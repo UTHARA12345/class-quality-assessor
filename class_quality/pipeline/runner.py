@@ -16,6 +16,7 @@ from class_quality.pipeline import rubric as R
 from class_quality.pipeline import scoring as S
 from class_quality.pipeline import transcript as T
 from class_quality.pipeline import video as V
+from class_quality.pipeline.insights import build_insights
 
 
 def _resolve_site_file(file_url: str) -> str:
@@ -36,6 +37,27 @@ def _publish(name: str, pct: int, msg: str, user: str | None = None, done: bool 
 		{"name": name, "pct": pct, "msg": msg, "done": done},
 		user=user,
 	)
+
+
+def _benchmarks(exclude_name: str) -> dict:
+	"""Average score per human label across other labelled reference classes (leave-one-out)."""
+	rows = frappe.get_all(
+		"Class Recording",
+		filters={"is_reference": 1, "status": "Done", "name": ["!=", exclude_name]},
+		fields=["human_label", "score"],
+	)
+	by: dict[str, list[float]] = {}
+	for r in rows:
+		if r.score is not None:
+			by.setdefault(r.human_label, []).append(float(r.score))
+	avg = lambda k: round(sum(by[k]) / len(by[k]), 1) if by.get(k) else None
+	return {
+		"excellent_avg_score": avg("Excellent"),
+		"good_avg_score": avg("Good"),
+		"average_avg_score": avg("Average"),
+		"poor_avg_score": avg("Poor"),
+		"n_reference": len(rows),
+	}
 
 
 def _load_reference_examples(exclude_name: str) -> list[dict]:
@@ -211,6 +233,9 @@ def run(name: str, user: str | None = None):
 			if llm_summary:
 				summary_html = f"<p>{frappe.utils.escape_html(llm_summary)}</p>" + summary_html
 			tips_html = S.build_tips(items)
+			insights_html, insights_data = build_insights(
+				utterances, tf, af, vf, items, final_score, final_rating, duration_sec, _benchmarks(name)
+			)
 
 			features_blob = {
 				"media": meta,
@@ -225,6 +250,7 @@ def run(name: str, user: str | None = None):
 					"cap_reason": cap_reason,
 				},
 			}
+			features_blob["insights"] = insights_data
 
 			# 8. Persist results on Class Recording
 			doc.reload()
@@ -241,6 +267,7 @@ def run(name: str, user: str | None = None):
 			doc.summary = summary_html
 			doc.issue_tags = ", ".join(tags)
 			doc.improvement_tips = tips_html
+			doc.insights = insights_html
 			doc.transcript = transcript_text
 			doc.features_json = json.dumps(features_blob, indent=2)
 			doc.rubric_version = settings.rubric_version or "v1"
