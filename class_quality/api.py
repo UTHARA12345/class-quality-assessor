@@ -132,3 +132,55 @@ def tutor_summary(tutor: str | None = None):
 	for b in grouped.values():
 		b["avg_score"] = round(b["avg_score"] / b["classes"], 1)
 	return sorted(grouped.values(), key=lambda x: -x["avg_score"])
+
+
+@frappe.whitelist()
+def recording_dashboard(name: str):
+	"""Data for the per-recording dashboard panel: per-dimension scores, priorities and gaps to target."""
+	frappe.has_permission("Class Recording", "read", name, throw=True)
+	doc = frappe.get_doc("Class Recording", name)
+	if doc.status != "Done":
+		return None
+	feats = frappe.parse_json(doc.features_json or "{}")
+	plan = feats.get("improvement_plan") or {}
+	ins = feats.get("insights") or {}
+	vf = feats.get("video") or {}
+	tf = feats.get("transcript") or {}
+	weights = {
+		r.dimension: r.weight
+		for r in frappe.get_all("Class Rubric Dimension", fields=["dimension", "weight"])
+	}
+	priority = {a["dimension"]: a["priority"] for a in plan.get("actions", [])}
+	return {
+		"rating": doc.predicted_rating,
+		"score": doc.score,
+		"confidence": doc.confidence,
+		"duration_min": doc.duration_min,
+		"human_label": doc.human_label,
+		"issue_tags": [t.strip() for t in (doc.issue_tags or "").split(",") if t.strip()],
+		"next_rating": plan.get("next_rating"),
+		"points_needed": plan.get("points_needed"),
+		"top3_gain": plan.get("top3_gain"),
+		"cap_reason": plan.get("cap_reason"),
+		"benchmarks": ins.get("benchmarks") or {},
+		"dimensions": [
+			{
+				"dimension": r.dimension,
+				"score": r.score,
+				"verdict": r.verdict,
+				"weight": weights.get(r.dimension),
+				"priority": priority.get(r.dimension),
+				"timestamp": r.timestamp,
+			}
+			for r in doc.assessment
+		],
+		"stats": {
+			"tutor_share": tf.get("tutor_word_share"),
+			"students": tf.get("student_speaker_count"),
+			"questions_per_min": tf.get("tutor_questions_per_min"),
+			"praise_per_min": tf.get("praise_per_min"),
+			"bg_pct": vf.get("bg_8x8_pct"),
+			"face_pct": vf.get("face_visible_pct"),
+			"camera_off_pct": vf.get("camera_off_pct"),
+		},
+	}

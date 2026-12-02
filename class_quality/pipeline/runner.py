@@ -16,6 +16,7 @@ from class_quality.pipeline import rubric as R
 from class_quality.pipeline import scoring as S
 from class_quality.pipeline import transcript as T
 from class_quality.pipeline import video as V
+from class_quality.pipeline.improvement import build_improvement_plan
 from class_quality.pipeline.insights import build_insights
 
 
@@ -232,16 +233,18 @@ def run(name: str, user: str | None = None):
 			summary_html = S.build_summary(final_rating, final_score, items, cap_reason, tf)
 			if llm_summary:
 				summary_html = f"<p>{frappe.utils.escape_html(llm_summary)}</p>" + summary_html
-			tips_html = S.build_tips(items)
 			insights_html, insights_data = build_insights(
 				utterances, tf, af, vf, items, final_score, final_rating, duration_sec, _benchmarks(name)
+			)
+			plan_html, tips_html, plan_data = build_improvement_plan(
+				items, tf, vf, insights_data, final_score, final_rating, th, cap_reason
 			)
 
 			features_blob = {
 				"media": meta,
-				"transcript": {k: v for k, v in tf.items() if k != "evidence"},
-				"audio": {k: v for k, v in (af or {}).items() if k != "long_silences"} if af else None,
-				"video": {k: v for k, v in (vf or {}).items() if k != "evidence"} if vf else None,
+				"transcript": tf,
+				"audio": af,
+				"video": vf,
 				"meta": {
 					"asr_used": asr_used,
 					"asr_confidence": asr_conf,
@@ -251,6 +254,7 @@ def run(name: str, user: str | None = None):
 				},
 			}
 			features_blob["insights"] = insights_data
+			features_blob["improvement_plan"] = plan_data
 
 			# 8. Persist results on Class Recording
 			doc.reload()
@@ -266,6 +270,7 @@ def run(name: str, user: str | None = None):
 			doc.confidence = conf
 			doc.summary = summary_html
 			doc.issue_tags = ", ".join(tags)
+			doc.improvement_plan = plan_html
 			doc.improvement_tips = tips_html
 			doc.insights = insights_html
 			doc.transcript = transcript_text

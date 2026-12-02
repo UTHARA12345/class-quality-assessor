@@ -30,8 +30,11 @@ Raise `max_file_size` in `site_config.json` for large recordings (default is sma
 
 ## Use
 
-- Desk: New **Class Recording** -> attach file or paste link -> **Assess Class**. Progress is live; the result fills rating, score, summary, tips and the dimension table.
-- API (for ERP/LMS): `class_quality.api.submit_recording`, `class_quality.api.get_assessment`, `class_quality.api.tutor_summary`.
+- Desk: New **Class Recording** -> attach file or paste link -> **Assess Class**. Progress is live. The form then shows a
+  dashboard (rating, score, bars per dimension with fix priority), **What To Improve (Action Plan)** with timestamped problems
+  and specific actions, an **Improvement Tips** checklist, and **Class Insights** (key moments, per-student table, pacing).
+  The "Worth" column in the plan is a rubric calculation (dimension raised to 4/5), not a guarantee of a higher rating.
+- API (for ERP/LMS): `class_quality.api.submit_recording`, `class_quality.api.get_assessment`, `class_quality.api.recording_dashboard`, `class_quality.api.tutor_summary`.
 - Roles: `Class Reviewer` can create/edit recordings and read the rubric; only System Manager edits settings.
 
 ## Calibrate on labelled samples (kept local, never committed)

@@ -19,6 +19,11 @@
  "allow_import": 1,
  "fields": [
   {
+   "fieldname": "dashboard_html",
+   "fieldtype": "HTML",
+   "label": "Dashboard"
+  },
+  {
    "fieldname": "title",
    "fieldtype": "Data",
    "label": "Title",
@@ -211,9 +216,16 @@
    "description": "Comma separated e.g. No background, Face not visible, Camera off"
   },
   {
+   "fieldname": "improvement_plan",
+   "fieldtype": "Text Editor",
+   "label": "What To Improve (Action Plan)",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "improvement_tips",
    "fieldtype": "Text Editor",
-   "label": "Improvement Tips"
+   "label": "Improvement Tips (checklist)"
   },
   {
    "fieldname": "insights",
@@ -308,6 +320,7 @@
   }
  ],
  "field_order": [
+  "dashboard_html",
   "title",
   "tutor",
   "batch",
@@ -337,6 +350,7 @@
   "section_result",
   "summary",
   "issue_tags",
+  "improvement_plan",
   "improvement_tips",
   "insights",
   "assessment",

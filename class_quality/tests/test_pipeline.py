@@ -322,3 +322,69 @@ class TestInsights(unittest.TestCase):
 		html, data = I.build_insights([], {"empty": True}, None, None, [], 0.0, "Poor", 0.0, None)
 		self.assertEqual(data["students"], [])
 		self.assertEqual(data["pacing_timeline"], [])
+
+
+class TestImprovementPlan(unittest.TestCase):
+	TH = {"poor_below": 55.0, "average_below": 72.0, "good_below": 80.0}
+
+	def _plan(self, items, tf=None, vf=None, ins=None, score=60.0, rating="Average", cap=""):
+		from class_quality.pipeline import improvement as P
+
+		return P.build_improvement_plan(items, tf or {"empty": False}, vf, ins or {}, score, rating, self.TH, cap)
+
+	def _i(self, dim, score, weight=10.0, measured=True, evidence="ev", ts="00:01:00"):
+		return dict(_item(dim, score, weight, measured), dimension=dim, evidence=evidence, timestamp=ts)
+
+	def test_actions_ordered_by_score_gain_and_strong_dimensions_excluded(self):
+		items = [self._i("Homework & Extra Material", 0.5, 8), self._i("Opening & Rapport", 3.0, 12), self._i("Energy & Pleasant Tone", 4.5, 14)]
+		_, _, data = self._plan(items)
+		dims = [a["dimension"] for a in data["actions"]]
+		self.assertEqual(dims[0], "Homework & Extra Material")
+		self.assertNotIn("Energy & Pleasant Tone", dims)
+		self.assertEqual([k["dimension"] for k in data["keep_doing"]], ["Energy & Pleasant Tone"])
+		gains = [a["gain"] for a in data["actions"]]
+		self.assertEqual(gains, sorted(gains, reverse=True))
+
+	def test_points_needed_reaches_next_threshold_and_excellent_has_none(self):
+		_, _, data = self._plan([self._i("Opening & Rapport", 2.0)], score=60.0, rating="Average")
+		self.assertEqual(data["next_rating"], "Good")
+		self.assertEqual(data["points_needed"], 12.0)
+		_, _, top = self._plan([self._i("Opening & Rapport", 5.0)], score=90.0, rating="Excellent")
+		self.assertIsNone(top["next_rating"])
+		self.assertEqual(top["points_needed"], 0.0)
+
+	def test_unmeasured_dimensions_get_no_advice_and_are_disclosed(self):
+		items = [self._i("Individual Attention", 2.5, measured=False), self._i("Opening & Rapport", 1.0)]
+		html, _, data = self._plan(items)
+		self.assertEqual([a["dimension"] for a in data["actions"]], ["Opening & Rapport"])
+		self.assertIn("Not measured", html)
+
+	def test_cap_reason_is_stated_first(self):
+		html, _, data = self._plan([self._i("Branded 8x8 Background", 0.5)], score=68.0, rating="Poor", cap="8x8 background detected in only 10% of sampled frames")
+		self.assertTrue(html.startswith("<p><b>Rating held at Poor"))
+		self.assertEqual(data["cap_reason"], "8x8 background detected in only 10% of sampled frames")
+
+	def test_actions_use_recording_specific_names_and_times(self):
+		ins = {"students": [{"student": "Jesh", "status": "Quiet", "named_by_tutor": 0}]}
+		vf = {"camera_off_pct": 24.0, "evidence": {"camera_off_ts": ["00:01:26"], "low_light_ts": [], "bg_miss_ts": []}}
+		items = [self._i("Individual Attention", 1.0, 18), self._i("Camera, Face & Lighting", 1.0, 10)]
+		_, tips, data = self._plan(items, vf=vf, ins=ins)
+		text = " ".join(a["action"] for a in data["actions"])
+		self.assertIn("Jesh", text)
+		self.assertIn("00:01:26", text)
+		self.assertIn("<ol>", tips)
+
+	def test_evidence_is_html_escaped(self):
+		html, tips, _ = self._plan([self._i("Opening & Rapport", 1.0, evidence="<script>x</script>")])
+		self.assertNotIn("<script>", html)
+
+	def test_nothing_to_improve_message(self):
+		_, tips, data = self._plan([self._i("Opening & Rapport", 4.8)], score=85.0, rating="Excellent")
+		self.assertEqual(data["actions"], [])
+		self.assertIn("No improvements needed", tips)
+
+	def test_cap_headline_says_what_rating_the_score_alone_would_give(self):
+		html, _, _ = self._plan([self._i("Branded 8x8 Background", 0.5)], score=68.6, rating="Poor", cap="camera off")
+		self.assertIn("would have been Average", html)
+		html2, _, _ = self._plan([self._i("Branded 8x8 Background", 0.5)], score=50.0, rating="Poor", cap="camera off")
+		self.assertIn("also below the Poor threshold", html2)
