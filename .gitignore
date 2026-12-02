@@ -11,6 +11,7 @@
 *.jpeg
 *.png
 !class_quality/public/**/*.png
+!docs/frappe-dashboard.png
 data/
 classqa-data/
 

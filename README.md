@@ -32,6 +32,30 @@ Limits: 500 MB per upload or link; one assessment at a time; the first run downl
 6. **Rating is computed in code**: weighted score 0-100, thresholds (Poor <55, Average <72, Good <80, else Excellent),
    and a visual cap to Poor when the camera is off in 20% or more of frames, the face is missing, or the 8x8 background is absent.
 
+## How the Frappe App Works (Business-App Layer)
+
+For reviewers unfamiliar with **Frappe**: Frappe is an open-source Python/MariaDB/Redis web framework (the foundation of ERPNext) built for business applications, ERP/LMS workflows, role-based access, and background job processing.
+
+While the hosted **Streamlit** prototype gives zero-setup browser evaluation, the **Frappe app (`class_quality/`)** demonstrates how the exact same assessment engine runs inside a real operations platform:
+
+![Frappe Class Recording Dashboard](docs/frappe-dashboard.png)
+
+1. **Data Model (4 DocTypes)**
+   - **Class Recording (`CQR-.#####`)**: stores recording source (private file upload or link), optional `.vtt` transcript, tutor/batch/date metadata, processing status/progress, rating, score, confidence, dashboard panel, Class Insights, Action Plan, Improvement Tips checklist, full transcript, and JSON feature trace.
+   - **Class Assessment Item** (child table): per-dimension score (0–5), verdict, quote/count evidence, and timestamp.
+   - **Class Rubric Dimension**: 10 editable rubric criteria (weights summing to 100, scoring anchors, enabled flag), automatically seeded on install.
+   - **Class Quality Settings** (Single): rating thresholds (`55 / 72 / 80`), visual cap rules, Whisper model/compute settings, upload caps, and external AI privacy switches.
+2. **End-to-End Assessment Flow in Frappe Desk**
+   - A reviewer opens **Class Recording**, uploads a video or pastes a link, and clicks **Assess Class**.
+   - `class_quality.api.assess` validates permissions and enqueues `class_quality.pipeline.runner.run` on the RQ **`long`** background worker queue (so multi-minute Whisper/OpenCV runs never block web requests).
+   - The runner calls the shared framework-free `assess_media()` engine and streams live progress updates (`frappe.publish_realtime`) back to the form.
+   - When complete, the form renders the **visual dashboard** (rating banner, KPI tiles, 10 color-coded dimension bars with `High`/`Medium`/`Low` fix-priority chips, visual-cap or score-gap callout, and reference benchmarks), followed by **What To Improve (Action Plan)**, **Improvement Tips**, **Class Insights**, and the **Dimension Scores** table.
+3. **Privacy & Access Control**
+   - `ClassQualityFile` overrides Frappe's core `File` DocType (`override_doctype_class` in `hooks.py`) so every attachment linked to a `Class Recording` is forced private (`is_private = 1`) before bytes hit disk and cannot be flipped public.
+   - Role **Class Reviewer** can create/assess recordings and read rubric criteria, while only **System Manager** can modify settings or rubric weights.
+4. **ERP / LMS Integration API**
+   - `submit_recording`, `get_assessment`, `recording_dashboard`, and `tutor_summary` allow an external LMS or HR/Ops system to push recordings, fetch structured timestamped results, and aggregate tutor quality metrics automatically.
+
 ## Install
 
 ```bash
