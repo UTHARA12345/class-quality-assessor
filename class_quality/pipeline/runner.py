@@ -5,19 +5,12 @@ from __future__ import annotations
 import json
 import os
 import time
-from pathlib import Path
 
 import frappe
 
-from class_quality.pipeline import features as F
 from class_quality.pipeline import llm as L
 from class_quality.pipeline import media as M
-from class_quality.pipeline import rubric as R
-from class_quality.pipeline import scoring as S
-from class_quality.pipeline import transcript as T
-from class_quality.pipeline import video as V
-from class_quality.pipeline.improvement import build_improvement_plan
-from class_quality.pipeline.insights import build_insights
+from class_quality.pipeline.engine import assess_media
 
 
 def _resolve_site_file(file_url: str) -> str:
@@ -132,155 +125,74 @@ def run(name: str, user: str | None = None):
 				if not os.path.exists(media_path):
 					raise ValueError("Attached recording file was not found on disk.")
 
-			# 2. Probe media
-			_publish(name, 18, "Inspecting media container...", user)
-			meta = M.probe_media(media_path)
-			duration_sec = meta["duration_sec"]
-
-			# 3. Audio extraction
-			audio = None
-			sr = 16000
-			af = None
-			if meta["has_audio"]:
-				_publish(name, 28, "Extracting audio track...", user)
-				audio, sr = M.extract_mono_audio(media_path, sample_rate=16000)
-				if not duration_sec:
-					duration_sec = round(len(audio) / float(sr), 2)
-				af = F.audio_features(audio, sr, long_silence_sec=int(settings.long_silence_sec or 10))
-			elif not doc.transcript_file:
-				raise ValueError("Recording has no audio track and no .vtt transcript was supplied.")
-
-			# 4. Transcript: prefer supplied .vtt, else local faster-whisper
-			asr_used = False
-			asr_conf = 1.0
-			detected_lang = doc.language or ""
-			if doc.transcript_file:
-				_publish(name, 45, "Parsing supplied VTT transcript...", user)
-				vtt_path = _resolve_site_file(doc.transcript_file)
-				utterances = T.parse_vtt_file(vtt_path)
-				if not utterances:
-					raise ValueError("Supplied .vtt transcript contained no readable cues.")
-			else:
-				_publish(name, 45, f"Transcribing audio locally with Whisper ({settings.whisper_model})...", user)
-				asr_used = True
-				utterances, detected_lang, asr_conf = T.transcribe_audio(
-					audio,
-					model_size=settings.whisper_model or "small",
-					compute_type=settings.whisper_compute_type or "int8",
-					language=doc.language,
-				)
-				if not utterances:
-					raise ValueError("No speech could be transcribed from the recording.")
-
-			tf = F.transcript_features(utterances, tutor_hint=doc.tutor, duration_sec=duration_sec)
-			transcript_text = T.format_transcript(utterances)
-
-			# 5. Video sampling + visual checks
-			vf = None
-			if meta["has_video"]:
-				_publish(name, 68, "Sampling video frames & checking face/background...", user)
-				frames = M.sample_video_frames(
-					media_path,
-					interval_sec=int(settings.frame_interval_sec or 30),
-					max_frames=120,
-				)
-				vf = V.video_features(frames)
-
-			# 6. Rubric scoring (deterministic baseline + optional LLM refinement)
-			_publish(name, 82, "Scoring rubric dimensions...", user)
+			vtt_path = _resolve_site_file(doc.transcript_file) if doc.transcript_file else None
 			rubric_docs = frappe.get_all(
 				"Class Rubric Dimension",
 				filters={"enabled": 1},
 				fields=["dimension", "channel", "weight", "description", "anchor_low", "anchor_mid", "anchor_high"],
 				order_by="creation asc",
 			)
-			if not rubric_docs:
-				raise ValueError("No enabled Class Rubric Dimension records found.")
 
-			items = R.score_dimensions(rubric_docs, tf, af, vf)
-			llm_used = False
-			llm_summary = None
-			if L.is_llm_active(settings):
-				_publish(name, 88, f"Refining evidence with {settings.llm_provider}...", user)
+			def refiner(items, tf, af, vf, transcript_text):
+				if not L.is_llm_active(settings):
+					return None
 				try:
 					refs = _load_reference_examples(exclude_name=name)
-					items, llm_summary = L.refine_with_llm(
-						settings, rubric_docs, items, tf, af, vf, transcript_text, refs
-					)
-					llm_used = True
+					return L.refine_with_llm(settings, rubric_docs, items, tf, af, vf, transcript_text, refs)
 				except Exception:
 					frappe.log_error(title=f"Class Quality LLM fallback ({name})")
+					return None
 
-			# 7. Deterministic aggregation, visual cap, confidence, summary
-			_publish(name, 94, "Computing final rating...", user)
-			th = {
-				"poor_below": float(settings.poor_below),
-				"average_below": float(settings.average_below),
-				"good_below": float(settings.good_below),
-			}
-			final_score = S.weighted_score(items)
-			raw_rating = S.rating_for(final_score, th)
-			final_rating, cap_reason = S.apply_visual_cap(
-				raw_rating,
-				vf,
-				cap_enabled=bool(settings.visual_cap_enabled),
-				min_face_pct=float(settings.min_face_visible_pct or 80.0),
-			)
-			tags = S.issue_tags(items, tf, af, vf)
-			if cap_reason and "Visual quality cap" not in tags:
-				tags.insert(0, "Visual quality cap")
-			conf = S.confidence(final_score, th, tf, vf, items, asr_used, asr_conf)
-			summary_html = S.build_summary(final_rating, final_score, items, cap_reason, tf)
-			if llm_summary:
-				summary_html = f"<p>{frappe.utils.escape_html(llm_summary)}</p>" + summary_html
-			insights_html, insights_data = build_insights(
-				utterances, tf, af, vf, items, final_score, final_rating, duration_sec, _benchmarks(name)
-			)
-			plan_html, tips_html, plan_data = build_improvement_plan(
-				items, tf, vf, insights_data, final_score, final_rating, th, cap_reason
-			)
-
-			features_blob = {
-				"media": meta,
-				"transcript": tf,
-				"audio": af,
-				"video": vf,
-				"meta": {
-					"asr_used": asr_used,
-					"asr_confidence": asr_conf,
-					"llm_used": llm_used,
-					"raw_rating_before_cap": raw_rating,
-					"cap_reason": cap_reason,
+			r = assess_media(
+				media_path,
+				settings={
+					"whisper_model": settings.whisper_model,
+					"whisper_compute_type": settings.whisper_compute_type,
+					"frame_interval_sec": settings.frame_interval_sec,
+					"long_silence_sec": settings.long_silence_sec,
+					"poor_below": settings.poor_below,
+					"average_below": settings.average_below,
+					"good_below": settings.good_below,
+					"visual_cap_enabled": settings.visual_cap_enabled,
+					"min_face_visible_pct": settings.min_face_visible_pct,
 				},
-			}
-			features_blob["insights"] = insights_data
-			features_blob["improvement_plan"] = plan_data
+				rubric=rubric_docs,
+				vtt_path=vtt_path,
+				tutor=doc.tutor,
+				language=doc.language,
+				benchmarks=_benchmarks(name),
+				refiner=refiner,
+				progress=lambda pct, msg: _publish(name, pct, msg, user),
+			)
+			summary_html = r["summary_html"]
+			if r["llm_summary"]:
+				summary_html = f"<p>{frappe.utils.escape_html(r['llm_summary'])}</p>" + summary_html
 
-			# 8. Persist results on Class Recording
+			# Persist results on Class Recording
 			doc.reload()
-			doc.duration_min = round(duration_sec / 60.0, 1)
-			if detected_lang and not doc.language:
-				doc.language = detected_lang
-			if not doc.tutor and tf.get("tutor") and tf["tutor"] not in ("Unknown", "Speaker"):
-				doc.tutor = tf["tutor"]
+			doc.duration_min = round(r["duration_sec"] / 60.0, 1)
+			if r["language"] and not doc.language:
+				doc.language = r["language"]
+			if not doc.tutor and r["tutor"] and r["tutor"] not in ("Unknown", "Speaker"):
+				doc.tutor = r["tutor"]
 			doc.status = "Done"
 			doc.progress = 100
-			doc.predicted_rating = final_rating
-			doc.score = final_score
-			doc.confidence = conf
+			doc.predicted_rating = r["rating"]
+			doc.score = r["score"]
+			doc.confidence = r["confidence"]
 			doc.summary = summary_html
-			doc.issue_tags = ", ".join(tags)
-			doc.improvement_plan = plan_html
-			doc.improvement_tips = tips_html
-			doc.insights = insights_html
-			doc.transcript = transcript_text
-			doc.features_json = json.dumps(features_blob, indent=2)
+			doc.issue_tags = ", ".join(r["tags"])
+			doc.improvement_plan = r["plan_html"]
+			doc.improvement_tips = r["tips_html"]
+			doc.insights = r["insights_html"]
+			doc.transcript = r["transcript_text"]
+			doc.features_json = json.dumps(r["features"], indent=2)
 			doc.rubric_version = settings.rubric_version or "v1"
 			doc.processed_on = frappe.utils.now_datetime()
 			doc.processing_seconds = int(round(time.time() - t0))
 			doc.error_message = ""
 			doc.set("assessment", [])
-			for item in items:
+			for item in r["items"]:
 				doc.append(
 					"assessment",
 					{
@@ -293,8 +205,8 @@ def run(name: str, user: str | None = None):
 				)
 			doc.save(ignore_permissions=True)
 			frappe.db.commit()
-			_publish(name, 100, f"Done: {final_rating} ({final_score}/100)", user, done=True)
-			return {"name": name, "rating": final_rating, "score": final_score}
+			_publish(name, 100, f"Done: {r['rating']} ({r['score']}/100)", user, done=True)
+			return {"name": name, "rating": r["rating"], "score": r["score"]}
 
 	except Exception as exc:
 		frappe.db.rollback()

@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import re
+import socket
 import tempfile
+from contextlib import closing
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse
 
 import av
 import numpy as np
 import requests
+
+DRIVE_HOSTS = frozenset({"drive.google.com", "docs.google.com"})
+MAX_REDIRECTS = 5
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
 
 DRIVE_ID_PATTERNS = [
 	re.compile(r"/file/d/([A-Za-z0-9_-]{20,})"),
@@ -19,8 +26,14 @@ DRIVE_ID_PATTERNS = [
 
 
 def _normalize_download_url(url: str) -> str:
-	parsed = urlparse(url.strip())
-	if "drive.google.com" in parsed.netloc or "docs.google.com" in parsed.netloc:
+	url = url.strip()
+	parsed = urlparse(url)
+	if parsed.scheme not in ("http", "https"):
+		raise ValueError("Recording URL must use http or https.")
+	if parsed.username is not None or parsed.password is not None:
+		raise ValueError("Recording URL must not contain embedded credentials.")
+	# Exact host match only: substring checks would also rewrite e.g. drive.google.com.evil.test
+	if (parsed.hostname or "").lower() in DRIVE_HOSTS:
 		for pat in DRIVE_ID_PATTERNS:
 			m = pat.search(url)
 			if m:
@@ -28,13 +41,71 @@ def _normalize_download_url(url: str) -> str:
 		qs = parse_qs(parsed.query)
 		if "id" in qs and qs["id"]:
 			return f"https://drive.usercontent.google.com/download?id={qs['id'][0]}&export=download&confirm=t"
-	return url.strip()
+	return url
+
+
+def _is_public_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
+	if isinstance(ip, ipaddress.IPv6Address):
+		# Refuse transition/tunnelling addresses, which can route to an embedded IPv4 destination.
+		if ip.ipv4_mapped is not None or ip.sixtofour is not None or ip.teredo is not None:
+			return False
+		if ip in ipaddress.ip_network("64:ff9b::/96"):
+			return False
+	return ip.is_global and not any((ip.is_private, ip.is_reserved, ip.is_loopback, ip.is_link_local, ip.is_multicast, ip.is_unspecified))
+
+
+def _validate_public_url(url: str) -> None:
+	"""Raise ValueError unless url is http(s), credential-free and every address its host resolves to is public."""
+	parsed = urlparse(url)
+	if parsed.scheme not in ("http", "https"):
+		raise ValueError("Recording URL must use http or https.")
+	host = parsed.hostname
+	if not host:
+		raise ValueError("Recording URL has no host.")
+	if parsed.username is not None or parsed.password is not None:
+		raise ValueError("Recording URL must not contain embedded credentials.")
+	port = parsed.port or (443 if parsed.scheme == "https" else 80)
+
+	try:
+		addrs = {ipaddress.ip_address(host.split("%", 1)[0])}
+	except ValueError:
+		try:
+			infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+		except socket.gaierror as e:
+			raise ValueError(f"Could not resolve recording host '{host}'.") from e
+		addrs = {ipaddress.ip_address(info[4][0].split("%", 1)[0]) for info in infos}
+	if not addrs or not all(_is_public_ip(a) for a in addrs):
+		raise ValueError("Recording URL points to a non-public network address.")
+
+
+def _open_recording(url: str):
+	"""GET url following redirects manually so every destination is validated before it is requested."""
+	for _ in range(MAX_REDIRECTS + 1):
+		_validate_public_url(url)
+		resp = requests.get(url, stream=True, timeout=(15, 120), allow_redirects=False)
+		if resp.status_code not in _REDIRECT_STATUSES:
+			return resp
+		with closing(resp):
+			location = resp.headers.get("Location")
+			if not location:
+				raise ValueError(f"Recording URL returned HTTP {resp.status_code} without a redirect target.")
+			url = urljoin(url, location)
+	raise ValueError(f"Recording URL redirected more than {MAX_REDIRECTS} times.")
 
 
 def download_recording(url: str, dest_dir: str, max_bytes: int) -> Path:
-	"""Stream a remote video/audio URL into dest_dir, enforcing size limit and basic content checks."""
+	"""Stream a remote video/audio URL into dest_dir, enforcing size limit and basic content checks.
+
+	Only public http(s) hosts are fetched (see _validate_public_url); redirects are re-validated hop by hop.
+	Residual risk: validation resolves DNS separately from the connection, so a hostile DNS server could
+	still rebind between check and connect (the resolved address is not pinned).
+	"""
 	target_url = _normalize_download_url(url)
-	resp = requests.get(target_url, stream=True, timeout=(15, 120), allow_redirects=True)
+	with closing(_open_recording(target_url)) as resp:
+		return _save_response(resp, dest_dir, max_bytes)
+
+
+def _save_response(resp, dest_dir: str, max_bytes: int) -> Path:
 	if resp.status_code >= 400:
 		raise ValueError(f"Recording URL returned HTTP {resp.status_code}")
 

@@ -181,10 +181,76 @@ class TestRubric(unittest.TestCase):
 
 
 class TestMedia(unittest.TestCase):
+	def setUp(self):
+		resolver = mock.patch.object(
+			M.socket, "getaddrinfo", return_value=[(None, None, None, None, ("93.184.216.34", 443))]
+		)
+		resolver.start()
+		self.addCleanup(resolver.stop)
+
 	def test_drive_share_links_are_rewritten_to_direct_download(self):
 		url = M._normalize_download_url("https://drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view?usp=sharing")
 		self.assertIn("download?id=1AbCdEfGhIjKlMnOpQrStUv", url)
 		self.assertEqual(M._normalize_download_url("https://example.com/a.mp4"), "https://example.com/a.mp4")
+		for host in ("drive.google.com.evil.test", "evil-drive.google.com", "docs.google.com.evil.test"):
+			url = f"https://{host}/file/d/1AbCdEfGhIjKlMnOpQrStUv/view"
+			self.assertEqual(M._normalize_download_url(url), url)
+
+	def test_download_blocks_non_public_destinations_before_request(self):
+		urls = (
+			"file:///etc/passwd", "ftp://example.com/video.mp4",
+			"https://user:pass@drive.google.com/file/d/1AbCdEfGhIjKlMnOpQrStUv/view",
+			"http://127.0.0.1/v", "http://10.0.0.1/v", "http://169.254.169.254/v",
+			"http://192.0.2.1/v", "http://100.64.0.1/v", "http://224.0.0.1/v",
+			"http://[::1]/v", "http://[fc00::1]/v", "http://[fe80::1]/v",
+			"http://[ff02::1]/v", "http://[::ffff:127.0.0.1]/v",
+		)
+		with tempfile.TemporaryDirectory() as d, mock.patch.object(M.requests, "get") as get:
+			for url in urls:
+				with self.subTest(url=url), self.assertRaises(ValueError):
+					M.download_recording(url, d, 10_000)
+			get.assert_not_called()
+			self.assertEqual(os.listdir(d), [])
+
+	def test_download_blocks_mixed_public_private_dns_answers(self):
+		answers = [(None, None, None, None, (ip, 443)) for ip in ("93.184.216.34", "::1")]
+		with tempfile.TemporaryDirectory() as d, mock.patch.object(M.socket, "getaddrinfo", return_value=answers):
+			with mock.patch.object(M.requests, "get") as get:
+				with self.assertRaises(ValueError):
+					M.download_recording("https://x.test/v", d, 10_000)
+				get.assert_not_called()
+
+	def test_download_validates_redirects_before_following(self):
+		for destination in ("http://127.0.0.1/v", "//[::1]/v", "file:///etc/passwd", "https://user:pass@x.test/v"):
+			redirect = self._resp(status=302)
+			redirect.headers["Location"] = destination
+			with self.subTest(destination=destination), tempfile.TemporaryDirectory() as d:
+				with mock.patch.object(M.requests, "get", return_value=redirect) as get:
+					with self.assertRaises(ValueError):
+						M.download_recording("https://x.test/v", d, 10_000)
+					self.assertEqual(get.call_count, 1)
+					redirect.close.assert_called_once()
+
+	def test_download_follows_public_relative_redirect_and_closes_responses(self):
+		redirect = self._resp(status=302)
+		redirect.headers["Location"] = "/v.mp4"
+		media = self._resp(chunks=(b"media bytes",))
+		with tempfile.TemporaryDirectory() as d, mock.patch.object(M.requests, "get", side_effect=[redirect, media]) as get:
+			path = M.download_recording("https://x.test/start", d, 10_000)
+			self.assertEqual(path.read_bytes(), b"media bytes")
+			self.assertEqual(get.call_args_list[1].args[0], "https://x.test/v.mp4")
+			self.assertTrue(all(call.kwargs["allow_redirects"] is False for call in get.call_args_list))
+		redirect.close.assert_called_once()
+		media.close.assert_called_once()
+
+	def test_download_bounds_redirect_cycles(self):
+		redirect = self._resp(status=302)
+		redirect.headers["Location"] = "/v"
+		with tempfile.TemporaryDirectory() as d, mock.patch.object(M.requests, "get", return_value=redirect) as get:
+			with self.assertRaisesRegex(ValueError, "redirected"):
+				M.download_recording("https://x.test/v", d, 10_000)
+			self.assertEqual(get.call_count, M.MAX_REDIRECTS + 1)
+			self.assertEqual(redirect.close.call_count, get.call_count)
 
 	def test_probe_rejects_missing_empty_and_non_media_files(self):
 		with tempfile.TemporaryDirectory() as d:

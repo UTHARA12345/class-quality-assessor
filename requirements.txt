@@ -1,0 +1,6 @@
+streamlit>=1.40,<2
+faster-whisper>=1.2,<2
+av>=12,<19
+numpy>=1.26,<3
+opencv-python-headless>=4.9,<6
+requests>=2.31,<3

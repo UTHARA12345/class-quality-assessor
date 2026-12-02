@@ -21,6 +21,7 @@ site_config.json
 common_site_config.json
 *.pem
 *.key
+.streamlit/secrets.toml
 
 # Python / tooling
 __pycache__/
